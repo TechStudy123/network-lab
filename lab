@@ -7,7 +7,7 @@
 #   lab check <題>   できたかを確かめる
 #   lab capture start <機器> [差し込み口]   その機器に届くパケットの記録を始める（差し込み口は省くと eth1）
 #   lab capture show [mac]                  記録を止めて、1行に1つずつ表示する（mac を付けると MAC アドレスの列）
-#   lab capture detail <番号>               その番号のパケットを、層ごとにくわしく表示する（Wireshark と同じ表示）
+#   lab capture detail <番号> [層]          その番号のパケットの層を1行ずつ表示する（層の名前を付けると、その層を開く。Wireshark のパケット詳細と同じ形）
 set -e
 DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 IMG=netlab-node:4
@@ -104,9 +104,13 @@ case "$1" in
             | sed -E 's/ (Seq|Ack|Win|Len|MSS|TSval|TSecr|WS)=[^ ]*//g; s/ SACK_PERM//g; s/ +$//'
         else
           [ -n "$3" ] || { echo "番号を付けてください（例: lab capture detail 1）"; exit 1; }
-          docker exec "$c" tshark -n -r /tmp/cap.pcap -V -Y "frame.number==$3" 2>/dev/null
+          if [ -n "$4" ]; then   # 層の名前（eth・ip・icmp・tcp・http など）を付けると、その層だけを開いて表示する
+            docker exec "$c" tshark -n -r /tmp/cap.pcap -Y "frame.number==$3" -O "$4" 2>/dev/null
+          else                   # 付けなければ、層を1行ずつ（Wireshark のパケット詳細を閉じた形）
+            docker exec "$c" tshark -n -r /tmp/cap.pcap -Y "frame.number==$3" -V 2>/dev/null | grep -E '^[A-Z]'
+          fi
         fi ;;
-      *) echo "使い方: lab capture start <機器> [差し込み口]／lab capture show [mac]／lab capture detail <番号>" ;;
+      *) echo "使い方: lab capture start <機器> [差し込み口]／lab capture show [mac]／lab capture detail <番号> [層]" ;;
     esac ;;
   *) sed -n '2,11p' "$0" | sed 's/^# //' ;;
 esac
