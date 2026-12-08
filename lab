@@ -99,7 +99,9 @@ case "$1" in
         if [ "$2" = show ]; then
           col=$COLS; [ "$3" = mac ] && col=$MCOLS
           echo "$node の $ifc で記録したパケット（ファイル: captures/$lab-$node-$ifc.pcap）"
-          docker exec "$c" tshark -n -r /tmp/cap.pcap -o "$col" 2>/dev/null
+          # TCP の行の細かい数（Seq・Ack・Win など）は省いて、ポート番号と合図（[SYN] など）だけにする（くわしくは detail）
+          docker exec "$c" tshark -n -r /tmp/cap.pcap -o "$col" 2>/dev/null \
+            | sed -E 's/ (Seq|Ack|Win|Len|MSS|TSval|TSecr|WS)=[^ ]*//g; s/ SACK_PERM//g; s/ +$//'
         else
           [ -n "$3" ] || { echo "番号を付けてください（例: lab capture detail 1）"; exit 1; }
           docker exec "$c" tshark -n -r /tmp/cap.pcap -V -Y "frame.number==$3" 2>/dev/null
