@@ -1,0 +1,30 @@
+# ルーターに経路を足す（rt1 に 192.168.3.0/24 への経路が無い開始状態）
+name: routing
+topology:
+  defaults:
+    kind: linux
+    image: netlab-node:1
+  nodes:
+    pc1:
+      exec:
+        - ip addr add 192.168.1.11/24 dev eth1
+        - ip route add default via 192.168.1.1
+    rt1:
+      exec:
+        - ip addr add 192.168.1.1/24 dev eth1
+        - ip addr add 10.0.12.1/30 dev eth2
+        - sysctl -qw net.ipv4.ip_forward=1
+    rt2:
+      exec:
+        - ip addr add 10.0.12.2/30 dev eth1
+        - ip addr add 192.168.3.1/24 dev eth2
+        - sysctl -qw net.ipv4.ip_forward=1
+        - vtysh -c "conf t" -c "ip route 192.168.1.0/24 10.0.12.1"
+    srv1:
+      exec:
+        - ip addr add 192.168.3.10/24 dev eth1
+        - ip route add default via 192.168.3.1
+  links:
+    - endpoints: ["pc1:eth1", "rt1:eth1"]
+    - endpoints: ["rt1:eth2", "rt2:eth1"]
+    - endpoints: ["rt2:eth2", "srv1:eth1"]
