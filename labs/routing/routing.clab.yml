@@ -4,6 +4,7 @@ topology:
   defaults:
     kind: linux
     image: netlab-node:1
+    network-mode: none
   nodes:
     pc1:
       exec:

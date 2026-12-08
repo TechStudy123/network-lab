@@ -12,10 +12,10 @@ case "$1" in
   start)
     [ -f "$DIR/labs/$2/$2.clab.yml" ] || { echo "その題のラボはありません: $2"; ls "$DIR/labs"; exit 1; }
     docker image inspect netlab-node:1 >/dev/null 2>&1 || docker build -q -t netlab-node:1 "$DIR/images/node"
-    sudo containerlab destroy --all --cleanup >/dev/null 2>&1 || true
-    sudo containerlab deploy -t "$DIR/labs/$2/$2.clab.yml" --reconfigure >/dev/null
+    sudo containerlab destroy --all --cleanup --yes >/dev/null 2>&1 || true
+    sudo containerlab deploy -t "$DIR/labs/$2/$2.clab.yml" --reconfigure >/dev/null 2>&1
     echo "ラボ「$2」を起動しました。"; "$0" list ;;
-  stop) sudo containerlab destroy --all --cleanup >/dev/null; echo "ラボを止めました。" ;;
+  stop) sudo containerlab destroy --all --cleanup --yes >/dev/null; echo "ラボを止めました。" ;;
   list) docker ps --filter label=containerlab --format '{{.Label "clab-node-name"}}\t{{.State}}' | sort | sed 's/running/動作中/' ;;
   in)
     lab=$(cur); [ -n "$lab" ] || { echo "動いているラボがありません。lab start <題> で起動してください。"; exit 1; }
