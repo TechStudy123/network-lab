@@ -1,19 +1,45 @@
 #!/usr/bin/env bash
-# ラボを動かすコマンド（試作）
+# ラボを動かすコマンド
 #   lab start <題>   ラボを開始状態で起動（動いているラボは止める）
 #   lab stop         ラボを止める
 #   lab list         機器の一覧と状態
-#   lab in <機器>    機器に入る（ルーターは設定の画面に入る）
+#   lab in <機器>    機器に入る（rt で始まるルーターは設定の画面に入る）
 #   lab check <題>   できたかを確かめる
 set -e
 DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+IMG=netlab-node:2
 cur() { docker ps --format '{{.Label "containerlab"}}' | grep -v '^$' | sort -u | head -1; }
+x() { docker exec "clab-$1-$2" sh -c "$3"; }   # x <題> <機器> <コマンド>
+ok() { echo "OK: $1"; }
+ng() { echo "まだ: $1"; }
+
+# 障害の開始状態（trouble-pc・trouble-web）。LAB_FAULT で選べる（選ばなければ、ランダム）
+fault() {
+  local lab=$1 list f
+  case "$lab" in
+    trouble-pc) list="mask gateway link" ;;
+    trouble-web) list="dns route filter" ;;
+    *) return 0 ;;
+  esac
+  f=${LAB_FAULT:-$(echo $list | tr ' ' '\n' | shuf -n1)}
+  case "$f" in
+    mask) x $lab pc1 "ip addr flush dev eth1; ip addr add 192.168.1.11/29 dev eth1" ;;
+    gateway) x $lab pc1 "ip route replace default via 192.168.1.254" ;;
+    link) x $lab pc1 "ip link set eth1 down" ;;
+    dns) x $lab pc1 "echo nameserver 192.168.2.54 > /etc/resolv.conf" ;;
+    route) x $lab fw1 "ip route del 192.168.1.0/24" ;;
+    filter) x $lab fw1 "iptables -D FORWARD -i eth1 -p tcp --dport 80 -d 192.168.2.10 -j ACCEPT" ;;
+  esac
+  echo "$f" > "$DIR/.fault"
+}
+
 case "$1" in
   start)
-    [ -f "$DIR/labs/$2/$2.clab.yml" ] || { echo "その題のラボはありません: $2"; ls "$DIR/labs"; exit 1; }
-    docker image inspect netlab-node:1 >/dev/null 2>&1 || docker build -q -t netlab-node:1 "$DIR/images/node"
+    [ -n "$2" ] && [ -f "$DIR/labs/$2/$2.clab.yml" ] || { echo "その題のラボはありません: $2"; ls "$DIR/labs"; exit 1; }
+    docker image inspect $IMG >/dev/null 2>&1 || { echo "ラボの機器を準備しています（初回だけ、1〜2分）"; docker build -q -t $IMG "$DIR/images/node" >/dev/null; }
     sudo containerlab destroy --all --cleanup --yes >/dev/null 2>&1 || true
     sudo containerlab deploy -t "$DIR/labs/$2/$2.clab.yml" --reconfigure >/dev/null 2>&1
+    fault "$2"
     echo "ラボ「$2」を起動しました。"; "$0" list ;;
   stop) sudo containerlab destroy --all --cleanup --yes >/dev/null 2>&1 || true; echo "ラボを止めました。" ;;
   list) docker ps --filter label=containerlab --format '{{.Label "clab-node-name"}}\t{{.State}}' | sort | sed 's/running/動作中/' ;;
@@ -23,12 +49,27 @@ case "$1" in
     docker inspect "$c" >/dev/null 2>&1 || { echo "その機器はありません: $2"; "$0" list; exit 1; }
     case "$2" in rt*) exec docker exec -it "$c" vtysh ;; *) exec docker exec -it -e PS1="$2:\w# " "$c" sh ;; esac ;;
   check)
-    case "$2" in
+    lab=${2:-$(cur)}
+    case "$lab" in
       gateway)
-        if docker exec clab-gateway-pc1 ping -c1 -W1 192.168.2.10 >/dev/null 2>&1; then echo "OK: PC1 からサーバーに届きました。"; else echo "まだ: PC1 からサーバー（192.168.2.10）に届きません。PC1 のルートテーブルを見てみましょう。"; fi ;;
+        if x gateway pc1 "ping -c1 -W1 192.168.2.10" >/dev/null 2>&1; then ok "PC1 からサーバーに届きました。"; else ng "PC1 からサーバー（192.168.2.10）に届きません。PC1 のルートテーブルを見てみましょう。"; fi ;;
       routing)
-        if docker exec clab-routing-pc1 ping -c1 -W1 192.168.3.10 >/dev/null 2>&1; then echo "OK: 往復で届きました。"; else echo "まだ: 届きません。rt1 の show ip route を見てみましょう。"; fi ;;
-      *) echo "確かめ方がありません: $2" ;;
+        if x routing pc1 "ping -c1 -W1 192.168.3.10" >/dev/null 2>&1; then ok "往復で届きました。"; else ng "届きません。rt1 の show ip route を見てみましょう。"; fi ;;
+      address)
+        if x address pc1 "ping -c1 -W1 192.168.1.12" >/dev/null 2>&1; then ok "PC1 から PC2 に届きました。"; else ng "PC1 から PC2（192.168.1.12）に届きません。PC1 のアドレスを見てみましょう。"; fi ;;
+      web)
+        if x web pc1 "curl -s -m3 http://192.168.2.10/" >/dev/null 2>&1; then ok "PC1 から Web サーバーのページを取れました。"; else ng "PC1 から Web サーバー（192.168.2.10）のページを取れません。"; fi ;;
+      dhcp)
+        if x dhcp pc1 "ip -4 addr show dev eth1" 2>/dev/null | grep -q "inet 192\.168\.1\.1[0-5][0-9]/24"; then ok "PC1 が DHCP でアドレスを受け取りました。"; else ng "PC1 にまだ DHCP のアドレスがありません。"; fi ;;
+      dns)
+        if x dns pc1 "curl -s -m3 http://www.example.com/" >/dev/null 2>&1; then ok "名前（www.example.com）でページを取れました。"; else ng "名前（www.example.com）でページを取れません。PC1 の DNS サーバーの設定を見てみましょう。"; fi ;;
+      trace)
+        if x trace pc1 "ping -c1 -W1 192.168.3.10" >/dev/null 2>&1; then ok "PC1 からサーバーに届きます。"; else ng "PC1 からサーバー（192.168.3.10）に届きません。"; fi ;;
+      trouble-pc)
+        if x trouble-pc pc1 "curl -s -m3 http://192.168.2.10/" >/dev/null 2>&1; then ok "PC1 から Web サーバーのページを取れました。直りました。"; else ng "PC1 から Web サーバー（192.168.2.10）に届きません。下の層から順に確かめましょう。"; fi ;;
+      trouble-web)
+        if x trouble-web pc1 "curl -s -m3 http://www.example.com/" >/dev/null 2>&1; then ok "名前（www.example.com）でページを取れました。直りました。"; else ng "名前（www.example.com）でページを取れません。名前・経路・ルールの順に確かめましょう。"; fi ;;
+      *) echo "このラボには確かめ方がありません: $lab" ;;
     esac ;;
   *) sed -n '2,8p' "$0" | sed 's/^# //' ;;
 esac

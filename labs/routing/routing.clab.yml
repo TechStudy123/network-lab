@@ -3,7 +3,7 @@ name: routing
 topology:
   defaults:
     kind: linux
-    image: netlab-node:1
+    image: netlab-node:2
     network-mode: none
   nodes:
     pc1:

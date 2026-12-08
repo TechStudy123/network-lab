@@ -1,0 +1,24 @@
+# DHCP でアドレスをもらう（PC1 にはアドレスが無い。rt1 が DHCP サーバー）
+name: dhcp
+topology:
+  defaults:
+    kind: linux
+    image: netlab-node:2
+    network-mode: none
+  nodes:
+    pc1:
+      exec:
+        - 'sh -c "true > /etc/resolv.conf"'
+    rt1:
+      exec:
+        - ip addr add 192.168.1.1/24 dev eth1
+        - ip addr add 192.168.2.1/24 dev eth2
+        - sysctl -qw net.ipv4.ip_forward=1
+        - dnsmasq --port=0 --interface=eth1 --bind-interfaces --dhcp-range=192.168.1.100,192.168.1.150,255.255.255.0,1h --dhcp-option=option:router,192.168.1.1 --dhcp-option=option:dns-server,192.168.2.53 --dhcp-leasefile=/tmp/dhcp.leases
+    srv1:
+      exec:
+        - ip addr add 192.168.2.10/24 dev eth1
+        - ip route add default via 192.168.2.1
+  links:
+    - endpoints: ["pc1:eth1", "rt1:eth1"]
+    - endpoints: ["rt1:eth2", "srv1:eth1"]

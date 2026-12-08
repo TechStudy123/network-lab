@@ -1,0 +1,26 @@
+# アドレスを設定して届く範囲を確かめる（PC1 にはまだアドレスが無い開始状態）
+name: address
+topology:
+  defaults:
+    kind: linux
+    image: netlab-node:2
+    network-mode: none
+  nodes:
+    pc1: {}
+    pc2:
+      exec:
+        - ip addr add 192.168.1.12/24 dev eth1
+    pc3:
+      exec:
+        - ip addr add 192.168.1.200/24 dev eth1
+    sw1:
+      exec:
+        - ip link add br0 type bridge stp_state 0
+        - ip link set eth1 master br0
+        - ip link set eth2 master br0
+        - ip link set eth3 master br0
+        - ip link set br0 up
+  links:
+    - endpoints: ["pc1:eth1", "sw1:eth1"]
+    - endpoints: ["pc2:eth1", "sw1:eth2"]
+    - endpoints: ["pc3:eth1", "sw1:eth3"]

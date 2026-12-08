@@ -1,0 +1,25 @@
+# Web サーバーとの通信（パケットの層・TCP の接続と切断・HTTP と HTTPS）
+name: web
+topology:
+  defaults:
+    kind: linux
+    image: netlab-node:2
+    network-mode: none
+  nodes:
+    pc1:
+      exec:
+        - ip addr add 192.168.1.11/24 dev eth1
+        - ip route add default via 192.168.1.1
+    rt1:
+      exec:
+        - ip addr add 192.168.1.1/24 dev eth1
+        - ip addr add 192.168.2.1/24 dev eth2
+        - sysctl -qw net.ipv4.ip_forward=1
+    srv1:
+      exec:
+        - ip addr add 192.168.2.10/24 dev eth1
+        - ip route add default via 192.168.2.1
+        - sh -c "websrv >/dev/null 2>&1 &"
+  links:
+    - endpoints: ["pc1:eth1", "rt1:eth1"]
+    - endpoints: ["rt1:eth2", "srv1:eth1"]

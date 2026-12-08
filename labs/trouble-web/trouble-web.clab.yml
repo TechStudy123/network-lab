@@ -1,0 +1,54 @@
+# 障害を直す：名前で開けない Web（DNS の設定・戻りの経路・ファイアウォールのルールのどれか。lab start のたびに選ばれる）
+name: trouble-web
+topology:
+  defaults:
+    kind: linux
+    image: netlab-node:2
+    network-mode: none
+  nodes:
+    pc1:
+      exec:
+        - ip addr add 192.168.1.11/24 dev eth1
+        - ip route add default via 192.168.1.1
+        - sh -c "echo nameserver 192.168.2.53 > /etc/resolv.conf"
+    rt1:
+      exec:
+        - ip addr add 192.168.1.1/24 dev eth1
+        - ip addr add 10.0.12.1/30 dev eth2
+        - sysctl -qw net.ipv4.ip_forward=1
+        - vtysh -c "conf t" -c "ip route 192.168.2.0/24 10.0.12.2"
+    fw1:
+      exec:
+        - ip addr add 10.0.12.2/30 dev eth1
+        - ip addr add 192.168.2.1/24 dev eth2
+        - sysctl -qw net.ipv4.ip_forward=1
+        - ip route add 192.168.1.0/24 via 10.0.12.1
+        - iptables -P FORWARD DROP
+        - iptables -A FORWARD -m state --state ESTABLISHED,RELATED -j ACCEPT
+        - iptables -A FORWARD -i eth1 -p udp --dport 53 -d 192.168.2.53 -j ACCEPT
+        - iptables -A FORWARD -i eth1 -p tcp --dport 80 -d 192.168.2.10 -j ACCEPT
+        - iptables -A FORWARD -i eth1 -p tcp --dport 443 -d 192.168.2.10 -j ACCEPT
+        - iptables -A FORWARD -i eth1 -p icmp -j ACCEPT
+    sw1:
+      exec:
+        - ip link add br0 type bridge stp_state 0
+        - ip link set eth1 master br0
+        - ip link set eth2 master br0
+        - ip link set eth3 master br0
+        - ip link set br0 up
+    srv1:
+      exec:
+        - ip addr add 192.168.2.10/24 dev eth1
+        - ip route add default via 192.168.2.1
+        - sh -c "websrv >/dev/null 2>&1 &"
+    dns1:
+      exec:
+        - ip addr add 192.168.2.53/24 dev eth1
+        - ip route add default via 192.168.2.1
+        - dnsmasq --no-resolv --no-hosts --listen-address=192.168.2.53 --bind-interfaces --host-record=www.example.com,192.168.2.10
+  links:
+    - endpoints: ["pc1:eth1", "rt1:eth1"]
+    - endpoints: ["rt1:eth2", "fw1:eth1"]
+    - endpoints: ["fw1:eth2", "sw1:eth1"]
+    - endpoints: ["srv1:eth1", "sw1:eth2"]
+    - endpoints: ["dns1:eth1", "sw1:eth3"]
