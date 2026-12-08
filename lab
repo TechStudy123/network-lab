@@ -3,7 +3,7 @@
 #   lab start <題>   ラボを開始状態で起動（動いているラボは止める）
 #   lab stop         ラボを止める
 #   lab list         機器の一覧と状態
-#   lab in <機器>    機器に入る（rt で始まるルーターは設定の画面に入る）
+#   lab in <機器> [sh]  機器に入る（rt で始まるルーターは設定の画面に入る。sh を付けると Linux の画面）
 #   lab check <題>   できたかを確かめる
 #   lab capture start <機器> [差し込み口]   その機器に届くパケットの記録を始める（差し込み口は省くと eth1）
 #   lab capture show [mac]                  記録を止めて、1行に1つずつ表示する（mac を付けると MAC アドレスの列）
@@ -54,7 +54,7 @@ case "$1" in
     lab=$(cur); [ -n "$lab" ] || { echo "動いているラボがありません。lab start <題> で起動してください。"; exit 1; }
     c="clab-$lab-$2"
     docker inspect "$c" >/dev/null 2>&1 || { echo "その機器はありません: $2"; "$0" list; exit 1; }
-    case "$2" in rt*) exec docker exec -it "$c" vtysh ;; *) exec docker exec -it -e PS1="$2:\w# " "$c" sh ;; esac ;;
+    case "$2:$3" in rt*:) exec docker exec -it "$c" vtysh ;; *) exec docker exec -it -e PS1="$2:\w# " "$c" sh ;; esac ;;   # ルーターも sh を付けると Linux の画面
   check)
     lab=${2:-$(cur)}
     case "$lab" in
