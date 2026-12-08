@@ -105,10 +105,10 @@ case "$1" in
         else
           [ -n "$3" ] || { echo "番号を付けてください（例: lab capture detail 1）"; exit 1; }
           if [ -n "$4" ]; then   # 層の名前（eth・ip・icmp・tcp・http など）を付けると、その層だけを開いて表示する
-            l="$4"; [ "$l" = http ] && l="http,urlencoded-form"   # フォームの中身（user=…）も一緒に開く
-            # 初心者に要らない行（[ ]で囲んだ補足・ビットの並び・16進のダンプ）は省く
+            l="$4"; [ "$l" = http ] && l="http,urlencoded-form,data-text-lines"   # フォームの中身（user=…）とページの中身（HTML）も一緒に開く
+            # 初心者に要らない行（[ ]で囲んだ補足・ビットの並び・16進のダンプ）は省き、長い16進の値は先頭だけにする
             docker exec "$c" tshark -n -r /tmp/cap.pcap -Y "frame.number==$3" -O "$l" 2>/dev/null \
-              | grep -Ev '^ +\[|^ +[.01 ]+ = |^[0-9a-f]{4}  |^ +Data: [0-9a-f]{40}|^ +Encrypted Application Data' | cat -s
+              | grep -Ev '^ +\[|^ +[.01 ]+ = |^[0-9a-f]{4}  ' | sed -E 's/(: [0-9a-f]{24})[0-9a-f]+/\1…/' | cat -s
           else                   # 付けなければ、層を1行ずつ（Wireshark のパケット詳細を閉じた形）
             docker exec "$c" tshark -n -r /tmp/cap.pcap -Y "frame.number==$3" -V 2>/dev/null | grep -E '^[A-Z]'
           fi
