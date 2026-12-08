@@ -1,0 +1,10 @@
+{
+  "name": "network-lab",
+  "image": "ghcr.io/srl-labs/containerlab/devcontainer-dind-slim:0.83.0",
+  "customizations": {
+    "vscode": {
+      "extensions": ["srl-labs.vscode-containerlab"]
+    }
+  },
+  "postCreateCommand": "bash .devcontainer/setup.sh"
+}
