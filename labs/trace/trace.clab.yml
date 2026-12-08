@@ -18,19 +18,19 @@ topology:
         - ip addr add 192.168.1.1/24 dev eth1
         - ip addr add 10.0.12.1/30 dev eth2
         - sysctl -qw net.ipv4.ip_forward=1
-        - vtysh -c "conf t" -c "ip route 192.168.3.0/24 10.0.12.2"
+        - 'sh -c ''for i in $(seq 1 60); do vtysh -c "conf t" -c "ip route 192.168.3.0/24 10.0.12.2" >/dev/null 2>&1; o=$(vtysh -c "show running-config" 2>/dev/null); echo "$o" | grep -q "192.168.3.0/24" && break; sleep 0.5; done'''
     rt2:
       exec:
         - ip addr add 10.0.12.2/30 dev eth1
         - ip addr add 10.0.23.1/30 dev eth2
         - sysctl -qw net.ipv4.ip_forward=1
-        - vtysh -c "conf t" -c "ip route 192.168.1.0/24 10.0.12.1" -c "ip route 192.168.3.0/24 10.0.23.2"
+        - 'sh -c ''for i in $(seq 1 60); do vtysh -c "conf t" -c "ip route 192.168.1.0/24 10.0.12.1" -c "ip route 192.168.3.0/24 10.0.23.2" >/dev/null 2>&1; o=$(vtysh -c "show running-config" 2>/dev/null); echo "$o" | grep -q "192.168.1.0/24" && echo "$o" | grep -q "192.168.3.0/24" && break; sleep 0.5; done'''
     rt3:
       exec:
         - ip addr add 10.0.23.2/30 dev eth1
         - ip addr add 192.168.3.1/24 dev eth2
         - sysctl -qw net.ipv4.ip_forward=1
-        - vtysh -c "conf t" -c "ip route 192.168.1.0/24 10.0.23.1"
+        - 'sh -c ''for i in $(seq 1 60); do vtysh -c "conf t" -c "ip route 192.168.1.0/24 10.0.23.1" >/dev/null 2>&1; o=$(vtysh -c "show running-config" 2>/dev/null); echo "$o" | grep -q "192.168.1.0/24" && break; sleep 0.5; done'''
     srv1:
       exec:
         - ip addr add 192.168.3.10/24 dev eth1
