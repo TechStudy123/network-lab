@@ -7,7 +7,7 @@
 #   lab check <題>   できたかを確かめる
 set -e
 DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
-IMG=netlab-node:2
+IMG=netlab-node:3
 cur() { docker ps --format '{{.Label "containerlab"}}' | grep -v '^$' | sort -u | head -1; }
 x() { docker exec "clab-$1-$2" sh -c "$3"; }   # x <題> <機器> <コマンド>
 ok() { echo "OK: $1"; }
@@ -25,7 +25,7 @@ fault() {
   case "$f" in
     mask) x $lab pc1 "ip addr flush dev eth1; ip addr add 192.168.1.11/29 dev eth1" ;;
     gateway) x $lab pc1 "ip route replace default via 192.168.1.254" ;;
-    link) x $lab pc1 "ip link set eth1 down" ;;
+    link) x $lab sw1 "ip link set eth1 down" ;;
     dns) x $lab pc1 "echo nameserver 192.168.2.54 > /etc/resolv.conf" ;;
     route) x $lab fw1 "ip route del 192.168.1.0/24" ;;
     filter) x $lab fw1 "iptables -D FORWARD -i eth1 -p tcp --dport 80 -d 192.168.2.10 -j ACCEPT" ;;
