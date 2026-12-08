@@ -90,7 +90,7 @@ case "$1" in
         docker exec "$c" sh -c "pkill tcpdump 2>/dev/null; rm -f /tmp/cap.pcap" >/dev/null 2>&1 || true
         docker exec -d "$c" tcpdump -U -n -i "$ifc" -w /tmp/cap.pcap
         echo "$3 $ifc" > "$DIR/.capture"; sleep 1
-        echo "$3 の $ifc に届くパケットの記録を始めました。止めて表示するときは lab capture show" ;;
+        echo "$3 の $ifc を通るパケットの記録を始めました。止めて表示するときは lab capture show" ;;
       show|detail)
         [ -f "$DIR/.capture" ] || { echo "記録がありません。lab capture start <機器> で始めてください。"; exit 1; }
         read -r node ifc < "$DIR/.capture"; c="clab-$lab-$node"
