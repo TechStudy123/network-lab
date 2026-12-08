@@ -39,6 +39,10 @@ case "$1" in
     docker image inspect $IMG >/dev/null 2>&1 || { echo "ラボの機器を準備しています（初回だけ、1〜2分）"; docker build -q -t $IMG "$DIR/images/node" >/dev/null; }
     sudo containerlab destroy --all --cleanup --yes >/dev/null 2>&1 || true
     sudo containerlab deploy -t "$DIR/labs/$2/$2.clab.yml" --reconfigure >/dev/null 2>&1
+    # IPv6 を全部の機器・全部のインターフェースで止める（sysctls だけでは、後から作られる eth1 に inet6 の行が出る回があった。表示を IPv4 だけにする）
+    for c in $(docker ps --filter "label=containerlab=$2" --format '{{.Names}}'); do
+      docker exec "$c" sh -c 'for f in /proc/sys/net/ipv6/conf/*/disable_ipv6; do echo 1 > "$f"; done' >/dev/null 2>&1 || true
+    done
     fault "$2"
     echo "ラボ「$2」を起動しました。"; "$0" list ;;
   stop) sudo containerlab destroy --all --cleanup --yes >/dev/null 2>&1 || true; echo "ラボを止めました。" ;;
