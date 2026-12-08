@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# ラボを動かすコマンド（試作）
+#   lab start <題>   ラボを開始状態で起動（動いているラボは止める）
+#   lab stop         ラボを止める
+#   lab list         機器の一覧と状態
+#   lab in <機器>    機器に入る（ルーターは設定の画面に入る）
+#   lab check <題>   できたかを確かめる
+set -e
+DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+cur() { docker ps --format '{{.Label "containerlab"}}' | grep -v '^$' | sort -u | head -1; }
+case "$1" in
+  start)
+    [ -f "$DIR/labs/$2/$2.clab.yml" ] || { echo "その題のラボはありません: $2"; ls "$DIR/labs"; exit 1; }
+    docker image inspect netlab-node:1 >/dev/null 2>&1 || docker build -q -t netlab-node:1 "$DIR/images/node"
+    sudo containerlab destroy --all --cleanup >/dev/null 2>&1 || true
+    sudo containerlab deploy -t "$DIR/labs/$2/$2.clab.yml" --reconfigure >/dev/null
+    echo "ラボ「$2」を起動しました。"; "$0" list ;;
+  stop) sudo containerlab destroy --all --cleanup >/dev/null; echo "ラボを止めました。" ;;
+  list) docker ps --filter label=containerlab --format '{{.Label "clab-node-name"}}\t{{.State}}' | sort | sed 's/running/動作中/' ;;
+  in)
+    lab=$(cur); [ -n "$lab" ] || { echo "動いているラボがありません。lab start <題> で起動してください。"; exit 1; }
+    c="clab-$lab-$2"
+    case "$2" in rt*) exec docker exec -it "$c" vtysh ;; *) exec docker exec -it "$c" sh ;; esac ;;
+  check)
+    case "$2" in
+      gateway)
+        if docker exec clab-gateway-pc1 ping -c1 -W1 192.168.2.10 >/dev/null 2>&1; then echo "OK: PC1 からサーバーに届きました。"; else echo "まだ: PC1 からサーバー（192.168.2.10）に届きません。PC1 のルートテーブルを見てみましょう。"; fi ;;
+      routing)
+        if docker exec clab-routing-pc1 ping -c1 -W1 192.168.3.10 >/dev/null 2>&1; then echo "OK: 往復で届きました。"; else echo "まだ: 届きません。rt1 の show ip route を見てみましょう。"; fi ;;
+      *) echo "確かめ方がありません: $2" ;;
+    esac ;;
+  *) sed -n '2,8p' "$0" | sed 's/^# //' ;;
+esac
