@@ -1,0 +1,22 @@
+# ゲートウェイが無いと届かない（PC1 にゲートウェイが無い開始状態）
+name: gateway
+topology:
+  defaults:
+    kind: linux
+    image: netlab-node:1
+  nodes:
+    pc1:
+      exec:
+        - ip addr add 192.168.1.11/24 dev eth1
+    rt1:
+      exec:
+        - ip addr add 192.168.1.1/24 dev eth1
+        - ip addr add 192.168.2.1/24 dev eth2
+        - sysctl -qw net.ipv4.ip_forward=1
+    srv1:
+      exec:
+        - ip addr add 192.168.2.10/24 dev eth1
+        - ip route add default via 192.168.2.1
+  links:
+    - endpoints: ["pc1:eth1", "rt1:eth1"]
+    - endpoints: ["rt1:eth2", "srv1:eth1"]
