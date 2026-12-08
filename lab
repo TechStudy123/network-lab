@@ -15,12 +15,13 @@ case "$1" in
     sudo containerlab destroy --all --cleanup --yes >/dev/null 2>&1 || true
     sudo containerlab deploy -t "$DIR/labs/$2/$2.clab.yml" --reconfigure >/dev/null 2>&1
     echo "ラボ「$2」を起動しました。"; "$0" list ;;
-  stop) sudo containerlab destroy --all --cleanup --yes >/dev/null; echo "ラボを止めました。" ;;
+  stop) sudo containerlab destroy --all --cleanup --yes >/dev/null 2>&1 || true; echo "ラボを止めました。" ;;
   list) docker ps --filter label=containerlab --format '{{.Label "clab-node-name"}}\t{{.State}}' | sort | sed 's/running/動作中/' ;;
   in)
     lab=$(cur); [ -n "$lab" ] || { echo "動いているラボがありません。lab start <題> で起動してください。"; exit 1; }
     c="clab-$lab-$2"
-    case "$2" in rt*) exec docker exec -it "$c" vtysh ;; *) exec docker exec -it "$c" sh ;; esac ;;
+    docker inspect "$c" >/dev/null 2>&1 || { echo "その機器はありません: $2"; "$0" list; exit 1; }
+    case "$2" in rt*) exec docker exec -it "$c" vtysh ;; *) exec docker exec -it -e PS1="$2:\w# " "$c" sh ;; esac ;;
   check)
     case "$2" in
       gateway)
