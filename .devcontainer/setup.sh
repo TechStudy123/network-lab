@@ -4,7 +4,7 @@ set -e
 cd "$(dirname "$0")/.."
 chmod +x lab
 sudo ln -sf "$PWD/lab" /usr/local/bin/lab
-docker build -q -t netlab-node:3 images/node
+docker build -q -t netlab-node:4 images/node
 # プロンプトのブランチの記号（専用のフォントが無いと文字化けする）を出さない。
 # イメージの ~/.config/starship.toml には [git_branch] があり、symbol に専用フォントの記号が入っているので、その行を空にする（無ければ足す）
 if command -v starship >/dev/null 2>&1; then

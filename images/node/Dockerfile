@@ -1,5 +1,5 @@
 FROM quay.io/frrouting/frr:10.2.1
-RUN apk add --no-cache tcpdump curl bind-tools iputils-ping python3 openssl dnsmasq iptables bridge-utils conntrack-tools
+RUN apk add --no-cache tcpdump curl bind-tools iputils-ping python3 openssl dnsmasq iptables bridge-utils conntrack-tools tshark
 RUN sed -i 's/^staticd=no/staticd=yes/' /etc/frr/daemons
 RUN echo "service integrated-vtysh-config" > /etc/frr/vtysh.conf
 # 練習用の認証局と Web サーバーの証明書（www.example.com と 192.168.2.10・203.0.113.10）。

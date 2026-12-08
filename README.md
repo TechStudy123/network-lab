@@ -20,4 +20,4 @@
 | trouble-pc | 障害を直す：届かない PC |
 | trouble-web | 障害を直す：名前で開けない Web |
 
-コマンド: `lab start <題>`・`lab stop`・`lab list`・`lab in <機器>`・`lab check`
+コマンド: `lab start <題>`・`lab stop`・`lab list`・`lab in <機器>`・`lab check`・`lab capture start <機器>`／`show`／`detail <番号>`（パケットの記録と表示。記録は captures/ に保存され、ダウンロードして Wireshark で開ける）

@@ -5,9 +5,12 @@
 #   lab list         機器の一覧と状態
 #   lab in <機器>    機器に入る（rt で始まるルーターは設定の画面に入る）
 #   lab check <題>   できたかを確かめる
+#   lab capture start <機器> [差し込み口]   その機器に届くパケットの記録を始める（差し込み口は省くと eth1）
+#   lab capture show [mac]                  記録を止めて、1行に1つずつ表示する（mac を付けると MAC アドレスの列）
+#   lab capture detail <番号>               その番号のパケットを、層ごとにくわしく表示する（Wireshark と同じ表示）
 set -e
 DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
-IMG=netlab-node:3
+IMG=netlab-node:4
 cur() { docker ps --format '{{.Label "containerlab"}}' | grep -v '^$' | sort -u | head -1; }
 x() { docker exec "clab-$1-$2" sh -c "$3"; }   # x <題> <機器> <コマンド>
 ok() { echo "OK: $1"; }
@@ -45,7 +48,7 @@ case "$1" in
     done
     fault "$2"
     echo "ラボ「$2」を起動しました。"; "$0" list ;;
-  stop) sudo containerlab destroy --all --cleanup --yes >/dev/null 2>&1 || true; echo "ラボを止めました。" ;;
+  stop) sudo containerlab destroy --all --cleanup --yes >/dev/null 2>&1 || true; rm -f "$DIR/.capture"; echo "ラボを止めました。" ;;
   list) docker ps --filter label=containerlab --format '{{.Label "clab-node-name"}}\t{{.State}}' | sort | sed 's/running/動作中/' ;;
   in)
     lab=$(cur); [ -n "$lab" ] || { echo "動いているラボがありません。lab start <題> で起動してください。"; exit 1; }
@@ -75,5 +78,33 @@ case "$1" in
         if x trouble-web pc1 "curl -s -m3 http://www.example.com/" >/dev/null 2>&1; then ok "名前（www.example.com）でページを取れました。直りました。"; else ng "名前（www.example.com）でページを取れません。名前・経路・ルールの順に確かめましょう。"; fi ;;
       *) echo "このラボには確かめ方がありません: $lab" ;;
     esac ;;
-  *) sed -n '2,8p' "$0" | sed 's/^# //' ;;
+  capture)
+    lab=$(cur); [ -n "$lab" ] || { echo "動いているラボがありません。lab start <題> で起動してください。"; exit 1; }
+    COLS='gui.column.format:"No.","%m","Source","%s","Destination","%d","Protocol","%p","Info","%i"'
+    MCOLS='gui.column.format:"No.","%m","Src MAC","%uhs","Dst MAC","%uhd","Protocol","%p","Info","%i"'
+    case "$2" in
+      start)
+        [ -n "$3" ] || { echo "機器の名前を付けてください（例: lab capture start pc3）"; exit 1; }
+        c="clab-$lab-$3"; ifc=${4:-eth1}
+        docker inspect "$c" >/dev/null 2>&1 || { echo "その機器はありません: $3"; "$0" list; exit 1; }
+        docker exec "$c" sh -c "pkill tcpdump 2>/dev/null; rm -f /tmp/cap.pcap" >/dev/null 2>&1 || true
+        docker exec -d "$c" tcpdump -U -n -i "$ifc" -w /tmp/cap.pcap
+        echo "$3 $ifc" > "$DIR/.capture"; sleep 1
+        echo "$3 の $ifc に届くパケットの記録を始めました。止めて表示するときは lab capture show" ;;
+      show|detail)
+        [ -f "$DIR/.capture" ] || { echo "記録がありません。lab capture start <機器> で始めてください。"; exit 1; }
+        read -r node ifc < "$DIR/.capture"; c="clab-$lab-$node"
+        docker exec "$c" sh -c "pkill -INT tcpdump 2>/dev/null; sleep 1" >/dev/null 2>&1 || true
+        mkdir -p "$DIR/captures"; docker cp "$c:/tmp/cap.pcap" "$DIR/captures/$lab-$node-$ifc.pcap" >/dev/null 2>&1 || true
+        if [ "$2" = show ]; then
+          col=$COLS; [ "$3" = mac ] && col=$MCOLS
+          echo "$node の $ifc で記録したパケット（ファイル: captures/$lab-$node-$ifc.pcap）"
+          docker exec "$c" tshark -n -r /tmp/cap.pcap -o "$col" 2>/dev/null
+        else
+          [ -n "$3" ] || { echo "番号を付けてください（例: lab capture detail 1）"; exit 1; }
+          docker exec "$c" tshark -n -r /tmp/cap.pcap -V -Y "frame.number==$3" 2>/dev/null
+        fi ;;
+      *) echo "使い方: lab capture start <機器> [差し込み口]／lab capture show [mac]／lab capture detail <番号>" ;;
+    esac ;;
+  *) sed -n '2,11p' "$0" | sed 's/^# //' ;;
 esac

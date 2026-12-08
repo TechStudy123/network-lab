@@ -1,3 +1,5 @@
 labs/*/clab-*/
 .*.clab.yml.bak
 .fault
+captures/
+.capture
