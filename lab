@@ -6,7 +6,7 @@
 #   lab in <機器> [sh]  機器に入る（rt で始まるルーターは設定の画面に入る。sh を付けると Linux の画面）
 #   lab check <題>   できたかを確かめる
 #   lab capture start <機器> [差し込み口]   その機器に届くパケットの記録を始める（差し込み口は省くと eth1）
-#   lab capture show [mac]                  記録を止めて、1行に1つずつ表示する（mac を付けると MAC アドレスの列）
+#   lab capture show [mac] [数]             記録を止めて、1行に1つずつ表示する（mac を付けると MAC アドレスの列。数を付けると最初のその数の行だけ）
 #   lab capture detail <番号> [層]          その番号のパケットの層を1行ずつ表示する（層の名前を付けると、その層を開く。Wireshark のパケット詳細と同じ形）
 set -e
 DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
@@ -97,11 +97,13 @@ case "$1" in
         docker exec "$c" sh -c "pkill -INT tcpdump 2>/dev/null; sleep 1" >/dev/null 2>&1 || true
         mkdir -p "$DIR/captures"; docker cp "$c:/tmp/cap.pcap" "$DIR/captures/$lab-$node-$ifc.pcap" >/dev/null 2>&1 || true
         if [ "$2" = show ]; then
-          col=$COLS; [ "$3" = mac ] && col=$MCOLS
+          col=$COLS; n=0
+          for a in "$3" "$4"; do case "$a" in mac) col=$MCOLS ;; [0-9]*) n=$a ;; esac; done   # 数を付けると、最初のその数の行だけ
           echo "$node の $ifc で記録したパケット（ファイル: captures/$lab-$node-$ifc.pcap）"
           # TCP の行の細かい数（Seq・Ack・Win など）は省いて、ポート番号と合図（[SYN] など）だけにする（くわしくは detail）
           docker exec "$c" tshark -n -r /tmp/cap.pcap -o "$col" 2>/dev/null \
-            | sed -E 's/ (Seq|Ack|Win|Len|MSS|TSval|TSecr|WS)=[^ ]*//g; s/ SACK_PERM//g; s/ +$//'
+            | sed -E 's/ (Seq|Ack|Win|Len|MSS|TSval|TSecr|WS)=[^ ]*//g; s/ SACK_PERM//g; s/ +$//' \
+            | if [ "$n" -gt 0 ]; then head -n "$n"; else cat; fi
         else
           [ -n "$3" ] || { echo "番号を付けてください（例: lab capture detail 1）"; exit 1; }
           if [ -n "$4" ]; then   # 層の名前（eth・ip・icmp・tcp・http など）を付けると、その層だけを開いて表示する
@@ -113,7 +115,7 @@ case "$1" in
             docker exec "$c" tshark -n -r /tmp/cap.pcap -Y "frame.number==$3" -V 2>/dev/null | grep -E '^[A-Z]'
           fi
         fi ;;
-      *) echo "使い方: lab capture start <機器> [差し込み口]／lab capture show [mac]／lab capture detail <番号> [層]" ;;
+      *) echo "使い方: lab capture start <機器> [差し込み口]／lab capture show [mac] [数]／lab capture detail <番号> [層]" ;;
     esac ;;
   *) sed -n '2,11p' "$0" | sed 's/^# //' ;;
 esac
